@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Carte — Bâtiment A</title>
+<link rel="stylesheet" href="map.css">
+</head>
+<body>
+
+<div id="app">
+
+  <!-- topbar -->
+  <div id="topbar">
+    <h1>Bâtiment A <span>45.1963° N · 5.7734° E</span></h1>
+
+    <div id="search-wrap">
+      <span id="search-ico">⌕</span>
+      <input id="search" type="text" placeholder="Nom, bureau, département…" autocomplete="off">
+      <div id="search-res"></div>
+    </div>
+
+    <div id="floor-tabs"></div>
+  </div>
+
+  <!-- main -->
+  <div id="main">
+
+    <!-- carte -->
+    <div id="map-area">
+
+      <svg id="map-svg" width="1200" height="960" xmlns="http://www.w3.org/2000/svg">
+
+        <!-- grille -->
+        <g id="grid-g"></g>
+
+        <!-- ombre contour -->
+        <polygon id="bat-shadow" points="600,60 100,900 1100,900"/>
+
+        <!-- remplissage batiment -->
+        <polygon id="bat-outline" points="600,60 100,900 1100,900"/>
+
+        <!-- couloirs -->
+        <g id="corridors-g"></g>
+
+        <!-- pieces -->
+        <g id="rooms-g"></g>
+
+      </svg>
+
+      <div id="floor-lbl"></div>
+      <div id="zoom-pct">100%</div>
+
+      <div id="zoom-ctrl">
+        <button class="zbtn" id="zin">+</button>
+        <button class="zbtn" id="zout">−</button>
+        <button class="zbtn" id="zreset" style="font-size:12px">⤢</button>
+      </div>
+
+    </div>
+
+    <!-- sidebar -->
+    <div id="sidebar">
+      <div class="sb-head">Informations</div>
+
+      <div id="info-zone">
+        <div id="info-empty">
+          <div class="ie-ico">🗺️</div>
+          <div>Cliquez sur une pièce<br>pour afficher les détails</div>
+        </div>
+
+        <div id="info-card">
+          <div class="ic-top">
+            <div class="ic-avatar" id="ic-av"></div>
+            <div>
+              <div class="ic-name" id="ic-name"></div>
+              <div class="ic-role" id="ic-role"></div>
+            </div>
+          </div>
+          <div class="ic-row">
+            <div class="ic-lbl">Bureau</div>
+            <div class="ic-val" id="ic-room"></div>
+          </div>
+          <div class="ic-row">
+            <div class="ic-lbl">Étage</div>
+            <div class="ic-val" id="ic-floor"></div>
+          </div>
+          <div class="ic-row">
+            <div class="ic-lbl">Dépt.</div>
+            <div class="ic-val"><span class="dept-pill" id="ic-dept"></span></div>
+          </div>
+          <div class="ic-row">
+            <div class="ic-lbl">Email</div>
+            <div class="ic-val" id="ic-email"></div>
+          </div>
+          <div class="ic-row">
+            <div class="ic-lbl">Tél.</div>
+            <div class="ic-val" id="ic-phone"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="legend">
+        <div class="leg-ttl">Légende</div>
+        <div class="leg-row"><div class="leg-dot" style="background:#B5D4F4;border:1px solid #185FA5"></div>Direction</div>
+        <div class="leg-row"><div class="leg-dot" style="background:#C0DD97;border:1px solid #3B6D11"></div>Développement</div>
+        <div class="leg-row"><div class="leg-dot" style="background:#FAC775;border:1px solid #854F0B"></div>RH / Admin / Finance</div>
+        <div class="leg-row"><div class="leg-dot" style="background:#F4C0D1;border:1px solid #993556"></div>Recherche</div>
+        <div class="leg-row"><div class="leg-dot" style="background:#D3D1C7;border:1px solid #888"></div>Espaces communs</div>
+      </div>
+    </div>
+
+  </div>
+</div><!-- #app -->
+
+<script src="map.js"></script>
+</body>
+</html>

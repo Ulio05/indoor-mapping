@@ -1,0 +1,1161 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Éditeur de plan</title>
+<style>
+
+/* ------------------------------------------------
+   reset basique, rien de fou
+------------------------------------------------ */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'Courier New', monospace;
+  background: #1c1c1c;
+  color: #e8e5df;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+
+/* ------------------------------------------------
+   barre du haut
+------------------------------------------------ */
+#topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  background: #252525;
+  border-bottom: 1px solid #333;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+#topbar h1 {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: #aaa;
+  margin-right: 6px;
+}
+
+/* petits boutons de la toolbar */
+.tbtn {
+  padding: 5px 11px;
+  font-size: 11px;
+  font-family: 'Courier New', monospace;
+  font-weight: 600;
+  border: 1px solid #444;
+  border-radius: 5px;
+  background: #2e2e2e;
+  color: #ccc;
+  cursor: pointer;
+  transition: all 0.12s;
+  white-space: nowrap;
+}
+.tbtn:hover  { background: #3a3a3a; color: #fff; }
+.tbtn.active { background: #378ADD; border-color: #378ADD; color: #fff; }
+.tbtn.danger { border-color: #c0392b; color: #e74c3c; }
+.tbtn.danger:hover { background: #c0392b; color: #fff; }
+.tbtn.success { border-color: #27ae60; color: #2ecc71; }
+.tbtn.success:hover { background: #27ae60; color: #fff; }
+
+.sep { width: 1px; height: 20px; background: #444; margin: 0 4px; }
+
+/* selecteur d'etage */
+#floor-select {
+  padding: 5px 8px;
+  font-size: 11px;
+  font-family: 'Courier New', monospace;
+  background: #2e2e2e;
+  border: 1px solid #444;
+  border-radius: 5px;
+  color: #ccc;
+  cursor: pointer;
+}
+
+#mode-label {
+  font-size: 11px;
+  color: #666;
+  margin-left: auto;
+}
+#mode-label span { color: #378ADD; font-weight: 700; }
+
+
+/* ------------------------------------------------
+   layout principal
+------------------------------------------------ */
+#main {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+/* canvas SVG */
+#canvas-wrap {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  background: #1a1a1a;
+  cursor: crosshair;
+}
+
+#canvas-wrap.mode-select  { cursor: default; }
+#canvas-wrap.mode-pan     { cursor: grab; }
+#canvas-wrap.mode-pan.dragging { cursor: grabbing; }
+
+#main-svg {
+  position: absolute;
+  top: 0; left: 0;
+  transform-origin: 0 0;
+}
+
+
+/* grille */
+.grid-line { stroke: #2a2a2a; stroke-width: 1; }
+.grid-line-major { stroke: #333; stroke-width: 1; }
+
+/* contour du batiment */
+#building-outline {
+  fill: #252525;
+  stroke: #555;
+  stroke-width: 2;
+}
+
+/* polygones des pieces */
+.room-poly {
+  stroke-width: 1.5;
+  transition: opacity 0.1s;
+}
+.room-poly:hover { opacity: 0.85; }
+.room-poly.selected { stroke-width: 2.5; stroke: #fff !important; }
+
+/* points en cours de dessin */
+.draw-point {
+  fill: #378ADD;
+  stroke: #fff;
+  stroke-width: 1.5;
+  cursor: pointer;
+}
+.draw-point.first-point { fill: #2ecc71; }  /* vert = cliquer pour fermer */
+
+/* ligne du preview (souris vers dernier point) */
+#preview-line {
+  stroke: #378ADD;
+  stroke-width: 1.5;
+  stroke-dasharray: 5,4;
+  pointer-events: none;
+}
+
+/* label des pieces */
+.room-label {
+  font-family: 'Courier New', monospace;
+  font-size: 11px;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  pointer-events: none;
+  fill: #1a1a1a;
+  font-weight: 600;
+}
+.room-label.light { fill: #f0ede8; }
+
+/* ------------------------------------------------
+   panneau droit
+------------------------------------------------ */
+#panel {
+  width: 240px;
+  background: #222;
+  border-left: 1px solid #333;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+#panel-title {
+  padding: 10px 14px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #555;
+  border-bottom: 1px solid #2e2e2e;
+  flex-shrink: 0;
+}
+
+#panel-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* formulaire de la piece selectionnee */
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.form-group label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #555;
+}
+.form-group input,
+.form-group select,
+.form-group textarea {
+  padding: 6px 9px;
+  font-size: 12px;
+  font-family: 'Courier New', monospace;
+  background: #2a2a2a;
+  border: 1px solid #3a3a3a;
+  border-radius: 5px;
+  color: #ddd;
+  outline: none;
+  transition: border-color 0.15s;
+}
+.form-group input:focus,
+.form-group select:focus,
+.form-group textarea:focus { border-color: #378ADD; }
+.form-group textarea { resize: vertical; min-height: 54px; }
+
+.panel-sep {
+  height: 1px;
+  background: #2e2e2e;
+  margin: 2px 0;
+}
+
+/* liste des pieces dans le panel */
+.room-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background 0.1s;
+  font-size: 11px;
+}
+.room-item:hover  { background: #2e2e2e; }
+.room-item.active { background: #2a3a4a; }
+.room-item .ri-dot {
+  width: 9px; height: 9px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+.room-item .ri-name { flex: 1; color: #ccc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-item .ri-del {
+  font-size: 14px;
+  color: #555;
+  cursor: pointer;
+  padding: 0 3px;
+  line-height: 1;
+}
+.room-item .ri-del:hover { color: #e74c3c; }
+
+/* hint mode dessin */
+#hint-box {
+  background: #1a2a1a;
+  border: 1px solid #2d5a2d;
+  border-radius: 6px;
+  padding: 9px 11px;
+  font-size: 11px;
+  color: #7ac47a;
+  line-height: 1.6;
+}
+#hint-box.hidden { display: none; }
+
+/* compteur points */
+#point-count {
+  font-size: 11px;
+  color: #555;
+}
+
+/* export box */
+#export-area {
+  font-size: 10px;
+  background: #1a1a1a;
+  border: 1px solid #333;
+  border-radius: 5px;
+  padding: 8px;
+  color: #888;
+  max-height: 120px;
+  overflow-y: auto;
+  white-space: pre;
+  font-family: 'Courier New', monospace;
+  display: none;
+}
+#export-area.visible { display: block; }
+
+/* scrollbar discret */
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
+
+</style>
+</head>
+<body>
+
+
+<!-- ================================================
+     TOPBAR
+================================================ -->
+<div id="topbar">
+  <h1>Éditeur de plan</h1>
+
+  <div class="sep"></div>
+
+  <!-- modes -->
+  <button class="tbtn active" id="btn-draw"   onclick="setMode('draw')"> Dessiner</button>
+  <button class="tbtn" id="btn-select" onclick="setMode('select')"> Sélectionner</button>
+  <button class="tbtn" id="btn-pan" onclick="setMode('pan')"> Déplacer</button>
+
+  <div class="sep"></div>
+
+  <!-- etages -->
+  <select id="floor-select" onchange="switchFloor(parseInt(this.value))">
+    <option value="0">RDC</option>
+    <option value="1">R+1</option>
+    <option value="2">R+2</option>
+  </select>
+  <button class="tbtn" onclick="addFloor()">+ Étage</button>
+
+  <div class="sep"></div>
+
+  <!-- actions -->
+  <button class="tbtn danger" onclick="clearCurrentFloor()" > Vider étage</button>
+  <button class="tbtn success" onclick="exportJSON()">⬇ Exporter JSON</button>
+
+  <!-- snapping -->
+  <button class="tbtn" id="btn-snap" onclick="toggleSnap()" title="Aimanter à la grille">
+     Snap <span id="snap-state">ON</span>
+  </button>
+
+  <div class="sep"></div>
+  <div id="mode-label">Mode : <span id="mode-txt">Dessiner</span></div>
+</div>
+
+
+<!-- ================================================
+     MAIN
+================================================ -->
+<div id="main">
+
+  <!-- SVG canvas -->
+  <div id="canvas-wrap" id="canvas-wrap">
+    <svg id="main-svg" width="1200" height="900"
+         onmousemove="onSvgMove(event)"
+         onclick="onSvgClick(event)"
+         ondblclick="onSvgDblClick(event)">
+
+      <!-- grille -->
+      <g id="grid-layer"></g>
+
+      <!-- contour du batiment triangulaire -->
+      <g id="building-layer">
+        <!-- triangle exemple — pointe en haut, base en bas
+             On peut le modifier dans le code ou via un futur outil -->
+        <polygon id="building-outline"
+          points="600,60  100,840  1100,840"
+        />
+        <!-- couloir central diagonale gauche -->
+        <line x1="600" y1="60" x2="350" y2="450" stroke="#444" stroke-width="1" stroke-dasharray="4,4" opacity="0.4"/>
+        <!-- couloir central diagonale droite -->
+        <line x1="600" y1="60" x2="850" y2="450" stroke="#444" stroke-width="1" stroke-dasharray="4,4" opacity="0.4"/>
+        <!-- couloir horizontal milieu -->
+        <line x1="350" y1="450" x2="850" y2="450" stroke="#444" stroke-width="1" stroke-dasharray="4,4" opacity="0.4"/>
+      </g>
+
+      <!-- pieces -->
+      <g id="rooms-layer"></g>
+
+      <!-- ligne preview (mode dessin) -->
+      <line id="preview-line" x1="0" y1="0" x2="0" y2="0" style="display:none"/>
+
+      <!-- points en cours de dessin -->
+      <g id="points-layer"></g>
+
+    </svg>
+  </div>
+
+
+  <!-- ============================================
+       PANEL DROIT
+  ============================================ -->
+  <div id="panel">
+    <div id="panel-title">Propriétés</div>
+    <div id="panel-content">
+
+      <!-- hint dessin -->
+      <div id="hint-box">
+        <b>Mode dessin :</b><br>
+        • Cliquez pour poser un point<br>
+        • <b>Point vert</b> = cliquer pour fermer<br>
+        • <b>Échap</b> = annuler<br>
+        • <b>Double-clic</b> = fermer la pièce
+      </div>
+
+      <!-- formulaire piece selectionnee — masque par defaut -->
+      <div id="room-form" style="display:none; flex-direction:column; gap:10px">
+
+        <div class="form-group">
+          <label>Nom du bureau</label>
+          <input type="text" id="f-name" placeholder="ex: B.101 — Comptabilité" oninput="updateSelectedRoom()">
+        </div>
+
+        <div class="form-group">
+          <label>Personne</label>
+          <input type="text" id="f-person" placeholder="Prénom Nom" oninput="updateSelectedRoom()">
+        </div>
+
+        <div class="form-group">
+          <label>Rôle / Poste</label>
+          <input type="text" id="f-role" placeholder="ex: Développeur Senior" oninput="updateSelectedRoom()">
+        </div>
+
+        <div class="form-group">
+          <label>Département</label>
+          <select id="f-dept" onchange="updateSelectedRoom()">
+            <option value="">— choisir —</option>
+            <option value="Direction">Direction</option>
+            <option value="Développement">Développement</option>
+            <option value="Ressources Humaines">Ressources Humaines</option>
+            <option value="Administration">Administration</option>
+            <option value="Finance">Finance</option>
+            <option value="Recherche">Recherche</option>
+            <option value="DSI">DSI</option>
+            <option value="common">Espace commun</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>Email</label>
+          <input type="email" id="f-email" placeholder="prenom.nom@entreprise.fr" oninput="updateSelectedRoom()">
+        </div>
+
+        <div class="form-group">
+          <label>Téléphone</label>
+          <input type="text" id="f-phone" placeholder="04 76 00 00 00" oninput="updateSelectedRoom()">
+        </div>
+
+        <div class="form-group">
+          <label>Icône (emoji)</label>
+          <input type="text" id="f-icon" placeholder="ex: ☕ 📋 💻" oninput="updateSelectedRoom()">
+        </div>
+
+        <div class="panel-sep"></div>
+
+        <div id="point-count" style="font-size:11px; color:#555;"></div>
+
+        <button class="tbtn danger" onclick="deleteSelected()" style="width:100%">🗑 Supprimer la pièce</button>
+
+      </div>
+
+      <!-- separateur -->
+      <div class="panel-sep"></div>
+
+      <!-- liste des pieces -->
+      <div id="panel-title" style="font-size:10px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; color:#555; padding: 0;">
+        Pièces — <span id="rooms-count">0</span>
+      </div>
+      <div id="rooms-list"></div>
+
+      <!-- export JSON -->
+      <div class="panel-sep"></div>
+      <div id="export-area"></div>
+      <div id="copy-hint" style="font-size:10px; color:#555; display:none">↑ Copier ce JSON dans la carte</div>
+
+    </div>
+  </div>
+
+</div><!-- #main -->
+
+
+<script>
+
+// ============================================================
+//   CONFIG
+// ============================================================
+
+const SNAP_SIZE = 20 ;   // grille magnetique en px
+const SVG_W    = 1200;
+const SVG_H    = 900;
+
+// couleurs par departement — meme palette que la carte finale
+const DEPT_COLORS = {
+  "Direction"          : { fill:"#B5D4F4", stroke:"#185FA5", text:"dark" },
+  "Développement"      : { fill:"#C0DD97", stroke:"#3B6D11", text:"dark" },
+  "Ressources Humaines": { fill:"#FAC775", stroke:"#854F0B", text:"dark" },
+  "Administration"     : { fill:"#FAC775", stroke:"#854F0B", text:"dark" },
+  "Finance"            : { fill:"#FAC775", stroke:"#854F0B", text:"dark" },
+  "Recherche"          : { fill:"#F4C0D1", stroke:"#993556", text:"dark" },
+  "DSI"                : { fill:"#D3D1C7", stroke:"#5F5E5A", text:"dark" },
+  "common"             : { fill:"#E8E5DF", stroke:"#A0A09A", text:"dark" },
+  ""                   : { fill:"#3a3a3a", stroke:"#555",    text:"light" },
+};
+
+
+// ============================================================
+//   ETAT GLOBAL
+// ============================================================
+
+let mode       = 'draw';   // 'draw' | 'select' | 'pan'
+let snapOn     = true;
+let curFloor   = 0;
+
+// les donnees — un tableau par etage
+// chaque piece = { id, points:[[x,y],...], name, person, role, dept, email, phone, icon }
+let floors = [ [], [], [] ];   // RDC, R+1, R+2
+
+let drawingPoints = [];   // points en cours de placement
+let selectedId    = null;
+let nextId        = 1;
+
+// pour le pan
+let isPanning  = false;
+let panStart   = { x:0, y:0 };
+let panOffset  = { x:0, y:0 };
+let curScale   = 1;
+
+const svg      = document.getElementById('main-svg');
+const canvasW  = document.getElementById('canvas-wrap');
+const roomsL   = document.getElementById('rooms-layer');
+const pointsL  = document.getElementById('points-layer');
+const prevLine = document.getElementById('preview-line');
+
+
+// ============================================================
+//   GRILLE
+// ============================================================
+
+function drawGrid() {
+  const g = document.getElementById('grid-layer');
+  g.innerHTML = '';
+  const step = SNAP_SIZE;
+  for (let x = 0; x <= SVG_W; x += step) {
+    const big = x % (step*5) === 0;
+    const l = document.createElementNS('http://www.w3.org/2000/svg','line');
+    l.setAttribute('x1', x); l.setAttribute('y1', 0);
+    l.setAttribute('x2', x); l.setAttribute('y2', SVG_H);
+    l.setAttribute('class', big ? 'grid-line-major' : 'grid-line');
+    g.appendChild(l);
+  }
+  for (let y = 0; y <= SVG_H; y += step) {
+    const big = y % (step*5) === 0;
+    const l = document.createElementNS('http://www.w3.org/2000/svg','line');
+    l.setAttribute('x1', 0); l.setAttribute('y1', y);
+    l.setAttribute('x2', SVG_W); l.setAttribute('y2', y);
+    l.setAttribute('class', big ? 'grid-line-major' : 'grid-line');
+    g.appendChild(l);
+  }
+}
+
+
+// ============================================================
+//   MODE
+// ============================================================
+
+function setMode(m) {
+  mode = m;
+  // reset le dessin en cours si on change de mode
+  if (m !== 'draw') cancelDrawing();
+
+  // update boutons
+  document.getElementById('btn-draw').classList.toggle('active',   m === 'draw');
+  document.getElementById('btn-select').classList.toggle('active', m === 'select');
+  document.getElementById('btn-pan').classList.toggle('active',    m === 'pan');
+
+  document.getElementById('mode-txt').textContent =
+    m === 'draw' ? 'Dessiner' : m === 'select' ? 'Sélectionner' : 'Déplacer';
+
+  canvasW.className = 'mode-' + m;
+
+  // masque le hint si pas en mode dessin
+  document.getElementById('hint-box').classList.toggle('hidden', m !== 'draw');
+}
+
+
+// ============================================================
+//   COORDONNEES SVG (prend en compte le zoom/pan)
+// ============================================================
+
+function getSvgCoords(evt) {
+  const rect = svg.getBoundingClientRect();
+  // position dans le SVG = (souris - offset) / scale
+  let x = (evt.clientX - rect.left) / curScale ;
+  let y = (evt.clientY - rect.top)  / curScale ;
+
+  if (snapOn && mode === 'draw') {
+    x = Math.round(x / SNAP_SIZE) * SNAP_SIZE;
+    y = Math.round(y / SNAP_SIZE) * SNAP_SIZE;
+  }
+  return [x, y];
+}
+
+
+// ============================================================
+//   EVENTS SVG
+// ============================================================
+
+function onSvgMove(evt) {
+  if (mode !== 'draw') return;
+  if (drawingPoints.length === 0) return;
+
+  const [x, y] = getSvgCoords(evt);
+  prevLine.setAttribute('x2', x);
+  prevLine.setAttribute('y2', y);
+
+  // colorie le premier point en vert si on est dessus (pour fermer)
+  const fp = document.querySelector('.draw-point.first-point');
+  // le "fermer" est géré par le clic sur le premier point
+}
+
+
+function onSvgClick(evt) {
+  if (mode === 'select') {
+    // deselecte si clic sur fond
+    if (evt.target === svg || evt.target.id === 'building-outline' || evt.target.tagName === 'line') {
+      selectRoom(null);
+    }
+    return;
+  }
+  if (mode !== 'draw') return;
+
+  // ignore si on a cliqué sur le premier point (géré dans closePolygon)
+  if (evt.target.classList.contains('draw-point')) return;
+
+  const [x, y] = getSvgCoords(evt);
+  addDrawPoint(x, y);
+}
+
+
+function onSvgDblClick(evt) {
+  // double clic = fermer la figure si assez de points
+  if (mode === 'draw' && drawingPoints.length >= 3) {
+    closePolygon();
+  }
+}
+
+
+// ============================================================
+//   DESSIN
+// ============================================================
+
+function addDrawPoint(x, y) {
+  drawingPoints.push([x, y]);
+  renderDrawPoints();
+
+  // active la ligne preview
+  prevLine.style.display = 'block';
+  prevLine.setAttribute('x1', x);
+  prevLine.setAttribute('y1', y);
+  prevLine.setAttribute('x2', x);
+  prevLine.setAttribute('y2', y);
+}
+
+
+function renderDrawPoints() {
+  pointsL.innerHTML = '';
+  drawingPoints.forEach((pt, i) => {
+    const c = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    c.setAttribute('cx', pt[0]);
+    c.setAttribute('cy', pt[1]);
+    c.setAttribute('r', 5);
+    c.setAttribute('class', i === 0 ? 'draw-point first-point' : 'draw-point');
+    c.setAttribute('title', i === 0 ? 'Cliquer pour fermer' : 'Point ' + (i+1));
+
+    // clic sur le premier point = fermer le polygone
+    if (i === 0) {
+      c.style.cursor = 'pointer';
+      c.onclick = (e) => {
+        e.stopPropagation();
+        if (drawingPoints.length >= 3) closePolygon();
+      };
+    }
+    pointsL.appendChild(c);
+  });
+}
+
+
+function closePolygon() {
+  if (drawingPoints.length < 3) return;
+
+  // cree la piece
+  const room = {
+    id     : 'room_' + nextId++,
+    floor  : curFloor,
+    points : [...drawingPoints],
+    name   : 'Bureau ' + nextId,
+    person : '',
+    role   : '',
+    dept   : '',
+    email  : '',
+    phone  : '',
+    icon   : '',
+  };
+
+  floors[curFloor].push(room);
+  cancelDrawing();
+  renderRooms();
+  updatePanel();
+  selectRoom(room.id);  // selectionne direct pour remplir le form
+}
+
+
+function cancelDrawing() {
+  drawingPoints = [];
+  pointsL.innerHTML = '';
+  prevLine.style.display = 'none';
+}
+
+
+// ============================================================
+//   RENDU DES PIECES
+// ============================================================
+
+function renderRooms() {
+  roomsL.innerHTML = '';
+  const rooms = floors[curFloor];
+
+  rooms.forEach(room => {
+    const c = DEPT_COLORS[room.dept] || DEPT_COLORS[''];
+
+    const pts = room.points.map(p => p[0]+','+p[1]).join(' ');
+
+    const poly = document.createElementNS('http://www.w3.org/2000/svg','polygon');
+    poly.setAttribute('points', pts);
+    poly.setAttribute('fill',   c.fill);
+    poly.setAttribute('stroke', c.stroke);
+    poly.setAttribute('class',  'room-poly' + (room.id === selectedId ? ' selected' : ''));
+    poly.setAttribute('data-id', room.id);
+
+    poly.onclick = (e) => {
+      e.stopPropagation();
+      if (mode === 'select') selectRoom(room.id);
+    };
+
+    roomsL.appendChild(poly);
+
+    // label au centroide
+    const cx = room.points.reduce((s,p) => s+p[0], 0) / room.points.length;
+    const cy = room.points.reduce((s,p) => s+p[1], 0) / room.points.length;
+
+    const lbl = document.createElementNS('http://www.w3.org/2000/svg','text');
+    lbl.setAttribute('x', cx);
+    lbl.setAttribute('y', cy);
+    lbl.setAttribute('class', 'room-label ' + (c.text === 'light' ? 'light' : ''));
+
+    // raccourci du nom pour le label
+    const shortName = room.name.length > 18 ? room.name.slice(0, 16) + '…' : room.name;
+    lbl.textContent = (room.icon ? room.icon + ' ' : '') + shortName;
+
+    roomsL.appendChild(lbl);
+  });
+}
+
+
+// ============================================================
+//   SELECTION & FORMULAIRE
+// ============================================================
+
+function selectRoom(id) {
+  selectedId = id;
+  renderRooms();
+  updatePanel();
+
+  const form = document.getElementById('room-form');
+  if (!id) {
+    form.style.display = 'none';
+    return;
+  }
+
+  const room = getRoomById(id);
+  if (!room) return;
+
+  form.style.display = 'flex';
+  document.getElementById('f-name').value   = room.name   || '';
+  document.getElementById('f-person').value = room.person || '';
+  document.getElementById('f-role').value   = room.role   || '';
+  document.getElementById('f-dept').value   = room.dept   || '';
+  document.getElementById('f-email').value  = room.email  || '';
+  document.getElementById('f-phone').value  = room.phone  || '';
+  document.getElementById('f-icon').value   = room.icon   || '';
+  document.getElementById('point-count').textContent =
+    '↳ ' + room.points.length + ' points';
+}
+
+
+function updateSelectedRoom() {
+  if (!selectedId) return;
+  const room = getRoomById(selectedId);
+  if (!room) return;
+
+  room.name   = document.getElementById('f-name').value;
+  room.person = document.getElementById('f-person').value;
+  room.role   = document.getElementById('f-role').value;
+  room.dept   = document.getElementById('f-dept').value;
+  room.email  = document.getElementById('f-email').value;
+  room.phone  = document.getElementById('f-phone').value;
+  room.icon   = document.getElementById('f-icon').value;
+
+  renderRooms();
+  updatePanel();
+}
+
+
+function deleteSelected() {
+  if (!selectedId) return;
+  if (!confirm('Supprimer cette pièce ?')) return;
+  floors[curFloor] = floors[curFloor].filter(r => r.id !== selectedId);
+  selectedId = null;
+  renderRooms();
+  updatePanel();
+  document.getElementById('room-form').style.display = 'none';
+}
+
+
+function getRoomById(id) {
+  return floors[curFloor].find(r => r.id === id) || null;
+}
+
+
+// ============================================================
+//   PANEL LISTE
+// ============================================================
+
+function updatePanel() {
+  const list  = document.getElementById('rooms-list');
+  const rooms = floors[curFloor];
+  document.getElementById('rooms-count').textContent = rooms.length;
+
+  list.innerHTML = '';
+  rooms.forEach(room => {
+    const c   = DEPT_COLORS[room.dept] || DEPT_COLORS[''];
+    const div = document.createElement('div');
+    div.className = 'room-item' + (room.id === selectedId ? ' active' : '');
+
+    div.innerHTML = `
+      <div class="ri-dot" style="background:${c.fill}; border:1px solid ${c.stroke}"></div>
+      <div class="ri-name">${room.name || '—'}</div>
+      <div class="ri-del" title="Supprimer" onclick="event.stopPropagation(); deleteRoomById('${room.id}')">×</div>
+    `;
+    div.onclick = () => {
+      if (mode !== 'select') setMode('select');
+      selectRoom(room.id);
+    };
+    list.appendChild(div);
+  });
+}
+
+
+function deleteRoomById(id) {
+  if (!confirm('Supprimer cette pièce ?')) return;
+  floors[curFloor] = floors[curFloor].filter(r => r.id !== id);
+  if (selectedId === id) { selectedId = null; document.getElementById('room-form').style.display = 'none'; }
+  renderRooms();
+  updatePanel();
+}
+
+
+// ============================================================
+//   ETAGES
+// ============================================================
+
+function switchFloor(idx) {
+  // sauvegarde l'etage actuel et change
+  curFloor = idx;
+  selectedId = null;
+  cancelDrawing();
+  renderRooms();
+  updatePanel();
+  document.getElementById('room-form').style.display = 'none';
+}
+
+
+function addFloor() {
+  const n = floors.length;
+  floors.push([]);
+  const sel = document.getElementById('floor-select');
+  const opt = document.createElement('option');
+  opt.value = n;
+  opt.textContent = 'R+' + n;
+  sel.appendChild(opt);
+  sel.value = n;
+  switchFloor(n);
+}
+
+
+function clearCurrentFloor() {
+  if (!confirm('Vider tout l\'étage ?')) return;
+  floors[curFloor] = [];
+  selectedId = null;
+  cancelDrawing();
+  renderRooms();
+  updatePanel();
+  document.getElementById('room-form').style.display = 'none';
+}
+
+
+// ============================================================
+//   SNAP
+// ============================================================
+
+function toggleSnap() {
+  snapOn = !snapOn;
+  document.getElementById('snap-state').textContent = snapOn ? 'ON' : 'OFF';
+  document.getElementById('btn-snap').classList.toggle('active', snapOn);
+}
+
+
+// ============================================================
+//   CLAVIER
+// ============================================================
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (drawingPoints.length > 0) cancelDrawing();
+    else selectRoom(null);
+  }
+  if (e.key === 'Delete' && selectedId) deleteSelected();
+
+  // raccourcis mode
+  if (e.key === 'd' && !e.ctrlKey) setMode('draw');
+  if (e.key === 's' && !e.ctrlKey) setMode('select');
+  if (e.key === 'p' && !e.ctrlKey) setMode('pan');
+});
+
+
+// ============================================================
+//   PAN / ZOOM (molette + drag en mode pan)
+// ============================================================
+
+canvasW.addEventListener('wheel', e => {
+  e.preventDefault();
+  const delta = e.deltaY > 0 ? 0.9 : 1.11;
+  curScale = Math.min(Math.max(curScale * delta, 0.3), 4);
+  svg.style.transform = `scale(${curScale})`;
+}, { passive: false });
+
+
+canvasW.addEventListener('mousedown', e => {
+  if (mode !== 'pan') return;
+  isPanning = true;
+  panStart  = { x: e.clientX, y: e.clientY };
+  canvasW.classList.add('dragging');
+});
+window.addEventListener('mousemove', e => {
+  if (!isPanning) return;
+  const dx = e.clientX - panStart.x;
+  const dy = e.clientY - panStart.y;
+  panOffset.x += dx;
+  panOffset.y += dy;
+  panStart = { x: e.clientX, y: e.clientY };
+  svg.style.marginLeft = panOffset.x + 'px';
+  svg.style.marginTop  = panOffset.y + 'px';
+});
+window.addEventListener('mouseup', () => {
+  isPanning = false;
+  canvasW.classList.remove('dragging');
+});
+
+
+// ============================================================
+//   EXPORT JSON
+// ============================================================
+
+function exportJSON() {
+  // construit le JSON dans le meme format que la carte finale
+  const floorNames = ['RDC', 'R+1', 'R+2', 'R+3', 'R+4'];
+
+  const data = {
+    building: "Bâtiment A",
+    floors: floors.map((rooms, i) => ({
+      id    : i,
+      label : floorNames[i] || ('R+' + i),
+      rooms : rooms.map(r => ({
+        id    : r.id,
+        points: r.points,
+        name  : r.name,
+        dept  : r.dept,
+        icon  : r.icon || null,
+        person: (r.person || r.role || r.email) ? {
+          name : r.person,
+          role : r.role,
+          dept : r.dept,
+          email: r.email,
+          phone: r.phone,
+        } : null,
+      }))
+    }))
+  };
+
+  const json = JSON.stringify(data, null, 2);
+  const box  = document.getElementById('export-area');
+  box.textContent = json;
+  box.classList.add('visible');
+  document.getElementById('copy-hint').style.display = 'block';
+
+  // copie dans le presse-papier
+  navigator.clipboard.writeText(json).then(() => {
+    alert('✅ JSON copié dans le presse-papier !');
+  }).catch(() => {
+    // pas de clipboard = affiche juste la box
+  });
+}
+
+
+// ============================================================
+//   INIT
+// ============================================================
+
+drawGrid();
+setMode('draw');
+updatePanel();
+
+// exemple de pieces pre-dessinées sur le RDC pour montrer le truc
+(function preloadExample() {
+  // triangle principal : pointe=600,60  bas-gauche=100,840  bas-droit=1100,840
+
+  floors[0] = [
+    // -- couloir central (triangle) --
+    {
+      id:'room_ex_1', floor:0,
+      points:[[460,440],[600,60],[740,440]],
+      name:"Hall entrée", dept:"common", icon:"🚪", person:null, role:'', email:'', phone:''
+    },
+    // -- aile gauche bas (bureau triangulaire) --
+    {
+      id:'room_ex_2', floor:0,
+      points:[[100,840],[350,840],[460,440],[280,590]],
+      name:"B.001 — Accueil", dept:"Administration",
+      person:"Léa Bernard", role:"Chargée d'accueil", email:"l.bernard@bat-a.fr", phone:"04 76 01 00 00", icon:""
+    },
+    // -- aile gauche milieu --
+    {
+      id:'room_ex_3', floor:0,
+      points:[[280,590],[460,440],[350,840],[150,840]],
+      name:"B.002 — Compta", dept:"Finance",
+      person:"Alain Morel", role:"Comptable", email:"a.morel@bat-a.fr", phone:"04 76 01 00 01", icon:""
+    },
+    // -- bureau trapeze gauche haut --
+    {
+      id:'room_ex_4', floor:0,
+      points:[[200,660],[380,660],[460,840],[100,840]],
+      name:"B.003 — RH", dept:"Ressources Humaines",
+      person:"Claire Sion", role:"DRH", email:"c.sion@bat-a.fr", phone:"04 76 01 00 02", icon:""
+    },
+    // -- aile droite bas --
+    {
+      id:'room_ex_5', floor:0,
+      points:[[740,440],[900,590],[850,840],[550,840]],
+      name:"B.004 — DSI", dept:"DSI",
+      person:"Pierre Kim", role:"Directeur SI", email:"p.kim@bat-a.fr", phone:"04 76 01 00 03", icon:"🖥️"
+    },
+    // -- aile droite milieu --
+    {
+      id:'room_ex_6', floor:0,
+      points:[[900,590],[1100,840],[850,840],[740,440]],
+      name:"B.005 — Dev", dept:"Développement",
+      person:"Sara Ouali", role:"Dev Senior", email:"s.ouali@bat-a.fr", phone:"04 76 01 00 04", icon:"💻"
+    },
+    // -- bureau droite haut en trapeze --
+    {
+      id:'room_ex_7', floor:0,
+      points:[[820,660],[1000,840],[1100,840],[920,660]],
+      name:"B.006 — Recherche", dept:"Recherche",
+      person:"Dr. Yves Forêt", role:"Chercheur", email:"y.foret@bat-a.fr", phone:"04 76 01 00 05", icon:"🔬"
+    },
+    // -- bureau sommet gauche (triangle fin) --
+    {
+      id:'room_ex_8', floor:0,
+      points:[[600,60],[460,440],[400,300]],
+      name:"B.007 — Direction", dept:"Direction",
+      person:"Marie Fontan", role:"PDG", email:"m.fontan@bat-a.fr", phone:"04 76 01 00 00", icon:"🏛️"
+    },
+    // -- bureau sommet droit --
+    {
+      id:'room_ex_9', floor:0,
+      points:[[600,60],[740,440],[800,300]],
+      name:"Salle conf.", dept:"common", icon:"📋", person:null, role:'', email:'', phone:''
+    },
+  ];
+
+  // R+1 — quelques pieces aussi
+  floors[1] = [
+    {
+      id:'room_ex_r1_1', floor:1,
+      points:[[600,60],[460,440],[350,350]],
+      name:"B.101 — DG", dept:"Direction",
+      person:"Marie Fontan", role:"PDG", email:"m.fontan@bat-a.fr", phone:"04 76 01 00 00", icon:"🏛️"
+    },
+    {
+      id:'room_ex_r1_2', floor:1,
+      points:[[350,350],[460,440],[300,540],[200,440]],
+      name:"B.102 — Admin", dept:"Administration",
+      person:"Julien Roux", role:"Responsable Admin", email:"j.roux@bat-a.fr", phone:"04 76 01 01 01", icon:""
+    },
+    {
+      id:'room_ex_r1_3', floor:1,
+      points:[[200,440],[300,540],[250,640],[100,640],[100,500]],
+      name:"B.103 — Finance", dept:"Finance",
+      person:"Nadia Levy", role:"DAF", email:"n.levy@bat-a.fr", phone:"04 76 01 01 02", icon:""
+    },
+    {
+      id:'room_ex_r1_4', floor:1,
+      points:[[100,640],[250,640],[300,840],[100,840]],
+      name:"B.104 — RH", dept:"Ressources Humaines",
+      person:"Thomas Brun", role:"RRH", email:"t.brun@bat-a.fr", phone:"04 76 01 01 03", icon:""
+    },
+    {
+      id:'room_ex_r1_5', floor:1,
+      points:[[740,440],[600,60],[850,350]],
+      name:"Salle conf. R+1", dept:"common", icon:"📋", person:null, role:'', email:'', phone:''
+    },
+    {
+      id:'room_ex_r1_6', floor:1,
+      points:[[850,350],[740,440],[900,540],[1000,440]],
+      name:"B.105 — Dev", dept:"Développement",
+      person:"Camille Verne", role:"Dev Frontend", email:"c.verne@bat-a.fr", phone:"04 76 01 01 04", icon:"💻"
+    },
+    {
+      id:'room_ex_r1_7', floor:1,
+      points:[[1000,440],[900,540],[950,640],[1100,640],[1100,500]],
+      name:"B.106 — Recherche", dept:"Recherche",
+      person:"Dr. Ana Solis", role:"Chercheuse", email:"a.solis@bat-a.fr", phone:"04 76 01 01 05", icon:"🔬"
+    },
+    {
+      id:'room_ex_r1_8', floor:1,
+      points:[[950,640],[1100,640],[1100,840],[800,840]],
+      name:"B.107 — DSI", dept:"DSI",
+      person:"Marc Duval", role:"SysAdmin", email:"m.duval@bat-a.fr", phone:"04 76 01 01 06", icon:"🖥️"
+    },
+    {
+      id:'room_ex_r1_9', floor:1,
+      points:[[300,540],[460,440],[740,440],[900,540],[800,640],[400,640]],
+      name:"Open Space R+1", dept:"Développement", icon:"💻",
+      person:"Équipe Dev", role:"Développeurs", email:"dev@bat-a.fr", phone:"04 76 01 01 00"
+    },
+    {
+      id:'room_ex_r1_10', floor:1,
+      points:[[400,640],[800,640],[700,840],[500,840]],
+      name:"Cafétéria R+1", dept:"common", icon:"☕", person:null, role:'', email:'', phone:''
+    },
+  ];
+
+  nextId = 50;  // evite les collisions d'id avec les exemples
+  renderRooms();
+  updatePanel();
+})();
+
+</script>
+</body>
+</html>
